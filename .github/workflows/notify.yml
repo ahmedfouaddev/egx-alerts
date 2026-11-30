@@ -1,35 +1,14 @@
-# Wakes the EGX Watch alert engine a few times an hour in Cairo trading hours (Sun to Thu) so every new action goes to Telegram.
-# Each run covers the time since the last check that went through (kept in the Actions cache). A check that fails is not an error:
-# the run still passes (no failure emails) and the next run covers the same time again, so nothing is lost or repeated.
+# Backup for the EGX Watch alerts. The main checks run every minute from cron-job.org; this one only acts when those have
+# stopped for 10 minutes or more (the app decides, from the "last check" time pinned in the Telegram chat).
 name: notify
 on:
   schedule:
-    - cron: "2,17,22,32,47,52 6-13 * * 0-4"
+    - cron: "2,17,32,47 6-13 * * 0-4"
   workflow_dispatch:
 jobs:
   ping:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: actions/cache/restore@v4
-        with:
-          path: lastok
-          key: lastok-${{ github.run_id }}
-          restore-keys: lastok-
-      - name: Send new actions to Telegram
-        id: ping
-        env:
-          KEY: ${{ secrets.NOTIFY_KEY }}
-        run: |
-          to=$(date +%s)
-          if [ -f lastok ]; then from=$(cat lastok); else from=$(( to - 900 )); fi
-          if curl -fsS --max-time 70 -H "x-notify-key: $KEY" "https://egx-switch.vercel.app/api/notify?from=$from&to=$to"; then
-            echo "$to" > lastok; echo "ok=1" >> "$GITHUB_OUTPUT"
-          else
-            echo "Check didn't go through; the next run covers from $from again."
-          fi
-      - if: steps.ping.outputs.ok == '1'
-        uses: actions/cache/save@v4
-        with:
-          path: lastok
-          key: lastok-${{ github.run_id }}
+      - name: Backup check
+        run: curl -sS --max-time 70 "https://egx-switch.vercel.app/api/tick?backup=1" || true
